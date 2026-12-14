@@ -20,7 +20,8 @@
  *   - [data-sidebar-collapsed] marks the frame
  *   - [data-sidebar-drawer] marks drawer mode, where the sidebar floats above the
  *     content and must stay hidden when collapsed
- *   - [data-fullscreen] marks the fullscreen window, where the lights move left
+ *   - [data-shell-leading] is not used; the duplicate opener is found by
+ *     [data-sidebar-opener] and hidden while the strip is active
  */
 window.__ModuleLoader__.load({
   id: 'dsh-sidebar-strip',
@@ -28,15 +29,21 @@ window.__ModuleLoader__.load({
     var STYLE_ID = 'dsh-sidebar-strip-styles'
     var MARK = 'ds-strip-col'
     var WIDTH = 56
-    var LIGHTS_CLEARANCE = 46
+    var LIGHTS_CLEARANCE = 38
 
     var CSS = [
       'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) {',
       '  grid-template-columns: ' + WIDTH + 'px minmax(0px, 1fr) minmax(0px, 0px) !important;',
       '}',
-      'html[data-platform="darwin"][data-fullscreen] [data-sidebar-collapsed]:not([data-sidebar-drawer]) .' + MARK + ' {',
+      // 红绿灯不只在全屏时压在左上，普通窗口同样在，所以不限定 [data-fullscreen]。
+      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) .' + MARK + ' {',
       '  padding-top: ' + LIGHTS_CLEARANCE + 'px !important;',
       '  box-sizing: border-box !important;',
+      '}',
+      // 收起态下侧栏自己的 toggle 已经是「展开」（aria-label 随状态切换），
+      // 主内容左上角那个 opener 干的是同一件事 —— 留着就是两个开关，去掉它。
+      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) [data-sidebar-opener] {',
+      '  display: none !important;',
       '}',
       '@media (prefers-reduced-motion: reduce) {',
       '  html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) {',

@@ -1,6 +1,6 @@
 {
   "name": "dsh-sidebar-strip",
-  "version": "0.0.1-alpha.1",
+  "version": "0.0.1-alpha.2",
   "description": "桌面版收起侧栏时保留一条 56px 的图标列；网页版本就自带这个宽度，桌面版没有。",
   "type": "module",
   "main": "src/index.js",
