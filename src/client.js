@@ -71,6 +71,7 @@ window.__ModuleLoader__.load({
       if (saved > 0 && saved < 300) targetTop = saved
     } catch (e) {}
     var shifted = null
+    var shiftedLogo = null
     var retryArmed = false
 
     /** Undo the inline offset on the toggle we last moved. */
@@ -78,6 +79,10 @@ window.__ModuleLoader__.load({
       if (shifted === null) return
       shifted.style.position = ''
       shifted.style.top = ''
+      if (shiftedLogo !== null) {
+        shiftedLogo.style.removeProperty('-webkit-app-region')
+        shiftedLogo = null
+      }
       if (shifted.parentElement !== null) shifted.parentElement.style.justifyContent = ''
       shifted = null
     }
@@ -135,6 +140,14 @@ window.__ModuleLoader__.load({
       // 收起态 topStrip 是 flex-end（padding 0 12px），toggle 的中心在 66；
       // 下面那列的图标中心在 70（56 宽正中）。居中后两边对上。
       if (toggle.parentElement !== null) toggle.parentElement.style.justifyContent = 'center'
+      // logoRow（也带 data-window-drag）在 DOM 里排在 toggle 后面，它自己的 drag 矩形
+      // 会把 toggle 的 no-drag 再盖回拖拽区 → 鼠标事件到不了按钮。收起时它只是个
+      // 空占位，把它也设成 no-drag。
+      var logo = col.querySelector('[class*="logoRow"]')
+      if (logo !== null) {
+        logo.style.setProperty('-webkit-app-region', 'no-drag')
+        shiftedLogo = logo
+      }
     }
 
     var observer = null
