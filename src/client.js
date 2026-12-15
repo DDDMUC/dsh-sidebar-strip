@@ -72,7 +72,25 @@ window.__ModuleLoader__.load({
     } catch (e) {}
     var shifted = null
     var shiftedLogo = null
-    var retryArmed = false
+    var retryTimer = null
+    var retryAttempts = 0
+
+    /** 收起动画还没稳定时 120ms 后再量；最多 40 次（约 4.8s）。 */
+    function scheduleRetry() {
+      if (retryTimer !== null) return
+      if (retryAttempts >= 40) return
+      retryAttempts += 1
+      retryTimer = window.setTimeout(function () {
+        retryTimer = null
+        applyClearance()
+      }, 120)
+    }
+
+    function cancelRetry() {
+      if (retryTimer !== null) window.clearTimeout(retryTimer)
+      retryTimer = null
+      retryAttempts = 0
+    }
 
     /** Undo the inline offset on the toggle we last moved. */
     function clearShift() {
@@ -102,7 +120,7 @@ window.__ModuleLoader__.load({
       var frame = document.querySelector('[data-sidebar-collapsed]:not([data-sidebar-drawer])')
       if (frame === null) {
         clearShift()
-        retryArmed = false
+        cancelRetry()
         var openCol = document.querySelector('[class*="sidebarCol"]')
         if (openCol !== null) rememberExpandedTarget(openCol)
         return
@@ -113,17 +131,13 @@ window.__ModuleLoader__.load({
       if (style.position === 'absolute' || style.position === 'fixed') { clearShift(); return }
 
       // 收起后 React 还有 150ms 的 settle（settled 之后才换成 railMark）。
-      // 量不到 railMark 就说明还没稳定，隔一会儿再量。
+      // railMark 不存在，或者存在但盒子还是 0×0（过渡里），都说明还没稳定：
+      // 这时量出来的 top=0，会算出 delta=61 把鲸鱼推下去 —— 也就是「位置有时候往下跑」。
       var rail = col.querySelector('[class*="railMark"]')
-      if (rail === null || rail === undefined) {
-        if (!retryArmed) {
-          retryArmed = true
-          var delays = [80, 200, 350, 600, 1000]
-          for (var i = 0; i < delays.length; i += 1) window.setTimeout(applyClearance, delays[i])
-        }
-        return
-      }
-      retryArmed = false
+      if (rail === null || rail === undefined) { scheduleRetry(); return }
+      var railBox = rail.getBoundingClientRect()
+      if (railBox.width < 1 || railBox.height < 1) { scheduleRetry(); return }
+      cancelRetry()
       var toggle = col.querySelector('[data-sidebar-toggle]')
       if (toggle === null) { clearShift(); return }
       if (shifted !== null && shifted !== toggle) clearShift()
@@ -158,7 +172,7 @@ window.__ModuleLoader__.load({
       if (observer !== null) return
       observer = new MutationObserver(function () {
         ensureStyle()
-        retryArmed = false
+        retryAttempts = 0
         applyClearance()
       })
       observer.observe(document.documentElement, {
@@ -174,6 +188,7 @@ window.__ModuleLoader__.load({
         observer = null
       }
       clearShift()
+      cancelRetry()
       var node = document.getElementById(STYLE_ID)
       if (node !== null) node.remove()
     }
