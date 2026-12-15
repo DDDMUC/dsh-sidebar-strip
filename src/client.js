@@ -34,6 +34,20 @@ window.__ModuleLoader__.load({
     var CSS = [
       'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) {',
       '  grid-template-columns: ' + WIDTH + 'px minmax(0px, 1fr) minmax(0px, 0px) !important;',
+      // 主内容标题行用这个变量留出 leading seat 的宽度；seat 已经被我们藏了（按钮重复），
+      // 变量还留在 160px，标题就会空出 140px（160 - 20）。
+      // 30px → 标题行 padding-inline-start = 30 - 20 = 10px。
+      '  --dsh-frame-leading-clearance: 30px !important;',
+      '}',
+      // 首帧还没轮到 JS 量：先用 CSS 把最终位置占住，否则鲸鱼会先在自然位置(28)
+      // 停一下，等 JS 量完再跳到 61 —— 「先在上面，再突然跳过来」。
+      // 33 = target 61 - rail 自然位置 28；JS 量到的值会通过 inline style 覆盖它。
+      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) [data-sidebar-toggle] {',
+      '  position: relative !important;',
+      '  top: 33px !important;',
+      '}',
+      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]):has(> [data-sidebar-toggle]) {',
+      '  justify-content: center !important;',
       '}',
       // 收起态下侧栏自己的 toggle 已经是「展开」、也自带新会话 ⊕。
       // 主内容左上角那个 leading seat 里是同一组按钮（展开侧栏 + 新建会话），
