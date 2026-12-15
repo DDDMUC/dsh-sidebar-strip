@@ -191,7 +191,7 @@ window.__ModuleLoader__.load({
       })
       observer.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['data-sidebar-collapsed', 'data-fullscreen'],
+        attributeFilter: ['data-sidebar-collapsed', 'data-fullscreen', 'data-dsh-rail-hovered', 'data-dsh-rail-closing'],
         subtree: true,
       })
     }
