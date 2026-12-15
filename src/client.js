@@ -73,10 +73,12 @@ window.__ModuleLoader__.load({
     var shifted = null
     var retryArmed = false
 
-    /** Undo the inline transform on the toggle we last moved. */
+    /** Undo the inline offset on the toggle we last moved. */
     function clearShift() {
       if (shifted === null) return
-      shifted.style.transform = ''
+      shifted.style.position = ''
+      shifted.style.top = ''
+      if (shifted.parentElement !== null) shifted.parentElement.style.justifyContent = ''
       shifted = null
     }
 
@@ -123,10 +125,16 @@ window.__ModuleLoader__.load({
       shifted = toggle
       // 只挪 toggle（鲸鱼），不动整列：padding 会把新会话等下面的东西一起推下去，
       // 那些东西的收起态位置本来就该和展开态一致。
-      toggle.style.transform = ''
+      // 不能用 transform：Electron 的 -webkit-app-region 拖拽区按布局算，不跟着 transform 走。
+      // 用相对定位的 top 挪 —— 这是布局位移，拖拽区的 no-drag 洞会一起搬过去。
+      toggle.style.position = 'relative'
+      toggle.style.top = '0px'
       var railTop = rail.getBoundingClientRect().top - col.getBoundingClientRect().top
       var delta = Math.round(targetTop - railTop)
-      if (delta !== 0) toggle.style.transform = 'translateY(' + delta + 'px)'
+      if (delta !== 0) toggle.style.top = delta + 'px'
+      // 收起态 topStrip 是 flex-end（padding 0 12px），toggle 的中心在 66；
+      // 下面那列的图标中心在 70（56 宽正中）。居中后两边对上。
+      if (toggle.parentElement !== null) toggle.parentElement.style.justifyContent = 'center'
     }
 
     var observer = null
