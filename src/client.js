@@ -11,17 +11,18 @@
  * restores the first track to 56px while collapsed on darwin and lets DSH's own
  * collapsed styling draw the icon column.
  *
- * One thing the web build never has to deal with: the macOS traffic lights. In
- * fullscreen they sit at left:12px top:11px, which lands on top of a 56px strip.
- * So in fullscreen the strip's contents get pushed down past them; the lights
- * themselves keep their own z-index and stay clickable.
+ * One thing the web build never has to deal with: the macOS traffic lights. They
+ * sit at top-left of the window, on top of the 56px strip. So the strip's padding
+ * is measured against the open sidebar's whale position: the same whale must sit
+ * on the same line whether the sidebar is open or collapsed.
  *
  * Selectors avoid the hashed CSS-module class names:
  *   - [data-sidebar-collapsed] marks the frame
  *   - [data-sidebar-drawer] marks drawer mode, where the sidebar floats above the
  *     content and must stay hidden when collapsed
- *   - [data-shell-leading] is not used; the duplicate opener is found by
- *     [data-sidebar-opener] and hidden while the strip is active
+ *   - [data-shell-leading] is the titlebar controls the desktop mounts while the
+ *     sidebar is collapsed (open-sidebar + new-session); hidden while the strip is
+ *     active because the sidebar's own buttons already cover both
  */
 window.__ModuleLoader__.load({
   id: 'dsh-sidebar-strip',
@@ -29,20 +30,15 @@ window.__ModuleLoader__.load({
     var STYLE_ID = 'dsh-sidebar-strip-styles'
     var MARK = 'ds-strip-col'
     var WIDTH = 56
-    var LIGHTS_CLEARANCE = 38
 
     var CSS = [
       'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) {',
       '  grid-template-columns: ' + WIDTH + 'px minmax(0px, 1fr) minmax(0px, 0px) !important;',
       '}',
-      // 红绿灯不只在全屏时压在左上，普通窗口同样在，所以不限定 [data-fullscreen]。
-      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) .' + MARK + ' {',
-      '  padding-top: ' + LIGHTS_CLEARANCE + 'px !important;',
-      '  box-sizing: border-box !important;',
-      '}',
-      // 收起态下侧栏自己的 toggle 已经是「展开」（aria-label 随状态切换），
-      // 主内容左上角那个 opener 干的是同一件事 —— 留着就是两个开关，去掉它。
-      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) [data-sidebar-opener] {',
+      // 收起态下侧栏自己的 toggle 已经是「展开」、也自带新会话 ⊕。
+      // 主内容左上角那个 leading seat 里是同一组按钮（展开侧栏 + 新建会话），
+      // 留着就是每个都有两份 —— 整个 seat 在窄条生效时藏掉。
+      'html[data-platform="darwin"] [data-sidebar-collapsed]:not([data-sidebar-drawer]) [data-shell-leading] {',
       '  display: none !important;',
       '}',
       '@media (prefers-reduced-motion: reduce) {',
@@ -64,31 +60,85 @@ window.__ModuleLoader__.load({
       document.head.appendChild(style)
     }
 
-    /** Mark the first grid track (the sidebar column) so CSS can target it. */
-    function markColumn() {
-      var frame = document.querySelector('[data-sidebar-collapsed]:not([data-sidebar-drawer])')
-      if (frame === null) return
-      for (var i = 0; i < frame.children.length; i += 1) {
-        var child = frame.children[i]
-        if (child === null || child === undefined) continue
-        var rect = child.getBoundingClientRect()
-        // 第一轨就是贴着左边缘、宽度约等于 56 的那一列
-        if (rect.left <= 1 && rect.width > 0 && rect.width <= WIDTH + 1) {
-          if (!child.classList.contains(MARK)) child.classList.add(MARK)
-          return
-        }
+    // 宽栏里鲸鱼是 .brandMark，实测 top = 61（相对侧栏列顶边，DSH 0.3.0-rc.1）。
+    // 收起态没有 .brandMark —— 鲸鱼是 toggle 里的 .railMark。目标：让 railMark 的 top
+    // 和展开态 brandMark 的 top 对上。展开时顺手把实测值存下来，DSH 改了也不怕。
+    var TARGET_DEFAULT = 61
+    var TARGET_KEY = 'dsh-sidebar-strip:brand-top'
+    var targetTop = TARGET_DEFAULT
+    try {
+      var saved = Number(window.localStorage.getItem(TARGET_KEY))
+      if (saved > 0 && saved < 300) targetTop = saved
+    } catch (e) {}
+    var shifted = null
+    var retryArmed = false
+
+    /** Undo the inline transform on the toggle we last moved. */
+    function clearShift() {
+      if (shifted === null) return
+      shifted.style.transform = ''
+      shifted = null
+    }
+
+    /** 展开时记下 brandMark 的 top 当基准。 */
+    function rememberExpandedTarget(col) {
+      var brand = col.querySelector('[class*="brandMark"]')
+      if (brand === null || brand === undefined) return
+      var top = Math.round(brand.getBoundingClientRect().top - col.getBoundingClientRect().top)
+      if (top > 0 && top < 300 && top !== targetTop) {
+        targetTop = top
+        try { window.localStorage.setItem(TARGET_KEY, String(top)) } catch (e) {}
       }
+    }
+
+    function applyClearance() {
+      var frame = document.querySelector('[data-sidebar-collapsed]:not([data-sidebar-drawer])')
+      if (frame === null) {
+        clearShift()
+        retryArmed = false
+        var openCol = document.querySelector('[class*="sidebarCol"]')
+        if (openCol !== null) rememberExpandedTarget(openCol)
+        return
+      }
+      var col = frame.firstElementChild
+      if (col === null || col === undefined) { clearShift(); return }
+      var style = window.getComputedStyle(col)
+      if (style.position === 'absolute' || style.position === 'fixed') { clearShift(); return }
+
+      // 收起后 React 还有 150ms 的 settle（settled 之后才换成 railMark）。
+      // 量不到 railMark 就说明还没稳定，隔一会儿再量。
+      var rail = col.querySelector('[class*="railMark"]')
+      if (rail === null || rail === undefined) {
+        if (!retryArmed) {
+          retryArmed = true
+          var delays = [80, 200, 350, 600, 1000]
+          for (var i = 0; i < delays.length; i += 1) window.setTimeout(applyClearance, delays[i])
+        }
+        return
+      }
+      retryArmed = false
+      var toggle = col.querySelector('[data-sidebar-toggle]')
+      if (toggle === null) { clearShift(); return }
+      if (shifted !== null && shifted !== toggle) clearShift()
+      shifted = toggle
+      // 只挪 toggle（鲸鱼），不动整列：padding 会把新会话等下面的东西一起推下去，
+      // 那些东西的收起态位置本来就该和展开态一致。
+      toggle.style.transform = ''
+      var railTop = rail.getBoundingClientRect().top - col.getBoundingClientRect().top
+      var delta = Math.round(targetTop - railTop)
+      if (delta !== 0) toggle.style.transform = 'translateY(' + delta + 'px)'
     }
 
     var observer = null
 
     function start() {
       ensureStyle()
-      markColumn()
+      applyClearance()
       if (observer !== null) return
       observer = new MutationObserver(function () {
         ensureStyle()
-        markColumn()
+        retryArmed = false
+        applyClearance()
       })
       observer.observe(document.documentElement, {
         attributes: true,
@@ -102,10 +152,9 @@ window.__ModuleLoader__.load({
         observer.disconnect()
         observer = null
       }
+      clearShift()
       var node = document.getElementById(STYLE_ID)
       if (node !== null) node.remove()
-      var marked = document.querySelectorAll('.' + MARK)
-      for (var i = 0; i < marked.length; i += 1) marked[i].classList.remove(MARK)
     }
 
     start()
